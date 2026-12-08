@@ -404,7 +404,7 @@
           <h3>Lead Intake, Scraping &amp; ICP Scoring</h3>
           <p>Validates incoming leads, checks <code>Suppression_List</code>, scrapes company websites, and scores ICP fit (Hot, Warm, Cold) with Groq AI.</p>
         </div>
-        <a href="workflows-public/1-lead-intake.json" download class="btn btn-ghost">Download JSON</a>
+        <a href="1-lead-intake.json" download class="btn btn-ghost">Download JSON</a>
       </div>
 
       <div class="wf-card">
@@ -413,7 +413,7 @@
           <h3>Personalized Email Outreach &amp; Sequences</h3>
           <p>Generates tailored cold emails, sends via Gmail, tracks <code>Gmail_Thread_ID</code>, and re-verifies Airtable status before every follow-up.</p>
         </div>
-        <a href="workflows-public/2-email-outreach.json" download class="btn btn-ghost">Download JSON</a>
+        <a href="2-email-outreach.json" download class="btn btn-ghost">Download JSON</a>
       </div>
 
       <div class="wf-card">
@@ -422,7 +422,7 @@
           <h3>Inbox Listener &amp; Quote Stripper</h3>
           <p>Polls incoming replies every minute, strips quoted email threads (Gmail/Outlook/Arabic), filters auto-responders, and dispatches per-item to WF 3B.</p>
         </div>
-        <a href="workflows-public/3a-reply-listener.json" download class="btn btn-ghost">Download JSON</a>
+        <a href="3a-reply-listener.json" download class="btn btn-ghost">Download JSON</a>
       </div>
 
       <div class="wf-card">
@@ -431,7 +431,7 @@
           <h3>RAG Reply Agent &amp; Output Guardrail</h3>
           <p>Prevents multi-lead race conditions, queries the Google Doc Knowledge Base, validates drafts via <code>Validate Reply</code>, and replies in-thread.</p>
         </div>
-        <a href="workflows-public/3b-reply-subworkflow.json" download class="btn btn-ghost">Download JSON</a>
+        <a href="3b-reply-subworkflow.json" download class="btn btn-ghost">Download JSON</a>
       </div>
 
       <div class="wf-card">
@@ -440,7 +440,7 @@
           <h3>Weekly Pipeline Analytics Report</h3>
           <p>Aggregates active leads, 7-day intake, reply rate, qualified conversions, and suppression metrics into an HTML email &amp; Slack digest.</p>
         </div>
-        <a href="workflows-public/5-weekly-report.json" download class="btn btn-ghost">Download JSON</a>
+        <a href="5-weekly-report.json" download class="btn btn-ghost">Download JSON</a>
       </div>
 
       <div class="wf-card">
@@ -449,7 +449,7 @@
           <h3>Centralized Error Handler</h3>
           <p>Captures runtime failures across all workflows, logs execution context, and alerts the engineering channel on Slack immediately.</p>
         </div>
-        <a href="workflows-public/6-error-handler.json" download class="btn btn-ghost">Download JSON</a>
+        <a href="6-error-handler.json" download class="btn btn-ghost">Download JSON</a>
       </div>
     </div>
   </section>
