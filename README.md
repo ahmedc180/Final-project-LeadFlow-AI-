@@ -27,15 +27,15 @@ Instead of a single monolithic flow, the system is engineered into **6 modular n
 
 | WF 1: Lead Intake & Scoring | WF 2: B2B Outreach - Routing |
 | :---: | :---: |
-| ![WF 1](wf1.png) | ![WF 2](wf2.png) |
+| ![WF 1](WF1.png) | ![WF 2](WF2.png) |
 
 | WF 3: Reply Agent (V1) & Report | WF 4: Reply Agent (V2) |
 | :---: | :---: |
-| ![WF 3](wf3.png) | ![WF 4](wf4.png) |
+| ![WF 3](WF3.png) | ![WF 4](WF4.png) |
 
 | WF 5: Log AI Cost | WF 6: Global Error Handler |
 | :---: | :---: |
-| ![WF 5](wf5.png) | ![WF 6](wf6.png) |
+| ![WF 5](WF5.png) | ![WF 6](WF6.png) |
 
 | # | Workflow Name | Trigger | Core Responsibility |
 | :--- | :--- | :--- | :--- |
