@@ -5,8 +5,7 @@
 **End-to-end multi-agent revenue pipeline built with n8n, Groq, Gemini, Airtable, Gmail & Slack.**
 
 [![Live Portfolio](https://img.shields.io/badge/Live_Demo-GitHub_Pages-10b981?style=for-the-badge&logo=github)](https://adhmabass.github.io/LeadFlow-AI-B2B-Outreach/)
-[![n8n Workflows](https://img.shields.io/badge/n8n-6_Modular_Workflows-0ea5e9?style=for-the-badge&logo=n8n)](#architecture-6-workflows)
-[![Guardrails](https://img.shields.io/badge/Safety-3_Production_Guardrails-8b5cf6?style=for-the-badge)](#production-guardrails)
+[![Live Portfolio](https://img.shields.io/badge/Live_Demo-GitHub_Pages-10b981?style=for-the-badge&logo=github)](https://ahmedc180.github.io/Final-project-LeadFlow-AI-/)[![Guardrails](https://img.shields.io/badge/Safety-3_Production_Guardrails-8b5cf6?style=for-the-badge)](#production-guardrails)
 
 </div>
 
@@ -21,6 +20,22 @@ Instead of a single monolithic flow, the system is engineered into **6 modular n
 ---
 
 ## 🏗️ Architecture (6 Workflows)
+
+---
+
+## 🖼️ Workflow Diagrams
+
+| WF 1: Lead Intake & Scoring | WF 2: B2B Outreach - Routing |
+| :---: | :---: |
+| ![WF 1](wf1.png) | ![WF 2](wf2.png) |
+
+| WF 3: Reply Agent (V1) & Report | WF 4: Reply Agent (V2) |
+| :---: | :---: |
+| ![WF 3](wf3.png) | ![WF 4](wf4.png) |
+
+| WF 5: Log AI Cost | WF 6: Global Error Handler |
+| :---: | :---: |
+| ![WF 5](wf5.png) | ![WF 6](wf6.png) |
 
 | # | Workflow Name | Trigger | Core Responsibility |
 | :--- | :--- | :--- | :--- |
@@ -52,7 +67,7 @@ Instead of a single monolithic flow, the system is engineered into **6 modular n
 
 ## ⚡ Quick Setup (Import Cleaned Workflows)
 
-1. Download the sanitized JSON files from the [`workflows-public/`](./workflows-public) folder.
+1. Download the sanitized JSON files directly from the [repository root](./).
 2. In your n8n instance, create a folder and import workflows **5 & 6 first** (Sub-workflows), followed by **1, 2, 3, and 4**.
 3. Create your credentials in n8n (**Airtable**, **Gmail**, **Slack**, **Groq**, **Google Gemini**, **Google Docs**).
 4. Replace the `YOUR_ID` placeholders in Airtable & Google Docs nodes with your own Base/Document IDs, link **WF 6** as the Error Workflow in settings, and **Publish**.
