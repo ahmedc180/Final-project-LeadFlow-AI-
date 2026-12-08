@@ -1,0 +1,363 @@
+{
+  "name": "3 -  Email Reply Agent (V1)  & Weekly Pipeline Report",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "const OWN_EMAILS = ['you@example.com']; // ايميل الحساب المربوط بالإرسال، غيّره لو اختلف\nconst items = $input.all();\n\nconst extractEmail = (raw) => {\n  const str = String(raw || '');\n  const m = str.match(/<([^>]+)>/) || str.match(/([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,})/);\n  return m ? m[1].trim().toLowerCase() : '';\n};\n\nconst stripQuoted = (text) => {\n  let t = String(text || '').replace(/\\r\\n/g, '\\n');\n  const cuts = [\n    /\\n\\s*On\\s[\\s\\S]{0,300}?wrote:/i,          // Gmail حتى لو السطر اتقسم\n    /\\n\\s*-{2,}\\s*Original Message\\s*-{2,}/i,\n    /\\n\\s*From:\\s.+\\n\\s*Sent:\\s/i,             // Outlook\n    /\\n\\s*في\\s[\\s\\S]{0,200}?كتب/,              // عربي\n    /\\n\\s*>/                                   // أول سطر مقتبس\n  ];\n  for (const re of cuts) {\n    const i = t.search(re);\n    if (i > 0) t = t.slice(0, i);\n  }\n  return t.trim();\n};\n\nconst AUTO_SUBJECT = /(automatic reply|auto-?reply|out of office|undeliverable|delivery status|رد تلقائي|خارج المكتب)/i;\nconst AUTO_SENDER  = /^(mailer-daemon|postmaster|no-?reply|noreply)/i;\nconst UNSUB = /(unsubscribe|remove me|take me off|opt[\\s-]?out|do not (contact|email)|don'?t (contact|email)|not interested|إلغاء الاشتراك|الغاء الاشتراك|شيلني|شيلوني|بلاش تراسلوني|لا تراسلونا|مش مهتم|مش محتاجين)/i;\n\nreturn items.flatMap((item) => {\n  const j = item.json || {};\n  const sender = extractEmail(j.From || j.from);\n  const subject = String(j.Subject || j.subject || '').trim();\n  if (!sender || OWN_EMAILS.includes(sender)) return [];\n  const labelList = (j.labelIds || (j.labels || []).map(l => l.id || l)); if                     (labelList.includes('SENT')) return [];\n  if (AUTO_SENDER.test(sender) || AUTO_SUBJECT.test(subject)) return [];\n\n  const text = stripQuoted(j.textPlain || j.text || j.snippet || '').slice(0, 1500);\n  if (!text) return [];\n\n  return [{ json: {\n    sender_email: sender,\n    recipient_email: extractEmail(j.To || j.to),\n    subject,\n    thread_id: String(j.threadId || j.id || '').trim(),\n    message_id: String(j.id || '').trim(),\n    reply_text: text,\n    force_unsubscribe: UNSUB.test(text) || /^\\s*stop\\s*[.!]?\\s*$/i.test(text)\n  }}];\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        512,
+        128
+      ],
+      "id": "4f82f2af-2b7f-4aed-9e33-5f18bba648bd",
+      "name": "Extract Reply Data",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        496
+      ],
+      "id": "0c20b976-0d99-4c4c-8f25-eb7a087c0864",
+      "name": "Every Sunday ( 9 am )"
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "B2B_Outreach_CRM_DEV"
+        },
+        "table": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "Leads"
+        },
+        "filterByFormula": "{Status}!='Unsubscribed'",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        192,
+        496
+      ],
+      "id": "be5ba223-6fab-4766-9399-4a0c0413957b",
+      "name": "Get All Leads",
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "B2B_Outreach_CRM_DEV"
+        },
+        "table": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "Rejected_Leads"
+        },
+        "options": {},
+        "sort": {
+          "property": []
+        }
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        416,
+        496
+      ],
+      "id": "6c47a5fb-446b-42a2-a370-c4e94bf66bea",
+      "name": "Get Rejected Leads",
+      "alwaysOutputData": true,
+      "retryOnFail": false,
+      "waitBetweenTries": 1000,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const leads = $('Get All Leads').all().map(i => i.json?.fields || i.json || {}).filter(r => r.Email);\nconst rejected = $('Get Rejected Leads').all().map(i => i.json?.fields || i.json || {}).filter(r => r.Email);\n\nconst sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;\nconst newThisWeek = leads.filter(l => l['Created At'] && new Date(l['Created At']).getTime() >= sevenDaysAgo).length;\n\nconst counts = {\n  totalActive: leads.length,\n  newThisWeek,\n  hot: leads.filter(l => l.Lead_Tier === 'Hot').length,\n  warm: leads.filter(l => l.Lead_Tier === 'Warm').length,\n  inSequence: leads.filter(l => ['Contacted 1', 'Follow-up 1', 'Follow-up 2'].includes(l.Status)).length,\n  qualified: leads.filter(l => l.Status === 'Qualified').length,\n  notNow: leads.filter(l => l.Status === 'Not Now').length,\n  repliedOther: leads.filter(l => l.Status === 'Replied').length,\n  failed: leads.filter(l => l.Status === 'Error' || l.Status === 'Failed').length,\n  rejectedTotal: rejected.filter(r => r.Rejection_Stage !== 'Suppressed').length,\n  suppressedTotal: rejected.filter(r => r.Rejection_Stage === 'Suppressed').length\n};\n\nconst totalReplies = counts.qualified + counts.notNow + counts.repliedOther;\nconst totalContacted = counts.inSequence + totalReplies;\nconst replyRate = totalContacted > 0 ? ((totalReplies / totalContacted) * 100).toFixed(1) : '0.0';\nconst reportDate = new Date().toISOString().slice(0, 10);\n\nconst htmlReport = `\n<div style=\"font-family:Arial,sans-serif;max-width:600px;margin:auto;border:1px solid #e2e8f0;border-radius:8px;padding:20px;\">\n  <h2 style=\"color:#0f172a;margin-top:0;\">LeadFlow AI — Weekly Pipeline Report (${reportDate})</h2>\n  <table style=\"width:100%;border-collapse:collapse;margin:16px 0;\">\n    <tr style=\"background:#f8fafc;\"><td style=\"padding:8px;border:1px solid #e2e8f0;\"><b>Total Active Leads (Excl. Unsubscribed)</b></td><td style=\"padding:8px;border:1px solid #e2e8f0;\">${counts.totalActive} (+${counts.newThisWeek} this week)</td></tr>\n    <tr><td style=\"padding:8px;border:1px solid #e2e8f0;\"><b>Tiers Breakdown</b></td><td style=\"padding:8px;border:1px solid #e2e8f0;\">Hot: ${counts.hot} | Warm: ${counts.warm}</td></tr>\n    <tr style=\"background:#f8fafc;\"><td style=\"padding:8px;border:1px solid #e2e8f0;\"><b>Active Sequence (Contacted / Follow-up)</b></td><td style=\"padding:8px;border:1px solid #e2e8f0;\">${counts.inSequence}</td></tr>\n    <tr><td style=\"padding:8px;border:1px solid #e2e8f0;\"><b>Total Replies &amp; Reply Rate</b></td><td style=\"padding:8px;border:1px solid #e2e8f0;\">${totalReplies} (${replyRate}%) — Qualified: ${counts.qualified}, Not Now: ${counts.notNow}</td></tr>\n    <tr style=\"background:#f8fafc;\"><td style=\"padding:8px;border:1px solid #e2e8f0;\"><b>Failed / Errors</b></td><td style=\"padding:8px;border:1px solid #e2e8f0;\">${counts.failed}</td></tr>\n    <tr><td style=\"padding:8px;border:1px solid #e2e8f0;\"><b>Rejected Leads (Intake Filter)</b></td><td style=\"padding:8px;border:1px solid #e2e8f0;\">${counts.rejectedTotal}</td></tr>\n  </table>\n  <p style=\"color:#64748b;font-size:12px;\">Generated automatically by LeadFlow AI n8n Engine.</p>\n</div>`;\n\nconst slackSummary = `📊 *Weekly Pipeline Report (${reportDate})*\\n• *Active Leads:* ${counts.totalActive} (+${counts.newThisWeek} new this week) | 🔥 Hot: ${counts.hot} | 🌤️ Warm: ${counts.warm}\\n• *Replies:* ${totalReplies}/${totalContacted} (*${replyRate}%*) — Qualified: ${counts.qualified} | Not Now: ${counts.notNow}\\n• *Ops & Hygiene:* Failed: ${counts.failed} | Rejected: ${counts.rejectedTotal}`;\n\nreturn [{ json: { ...counts, totalReplies, totalContacted, replyRate, reportDate, htmlReport, slackSummary } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        864,
+        496
+      ],
+      "id": "61db6c34-6fd5-46bf-8ca1-cf4b11793bed",
+      "name": "Build Pipeline Report"
+    },
+    {
+      "parameters": {
+        "sendTo": "YOUR_SENDTO",
+        "subject": "=LeadFlow AI — Weekly Pipeline Report ({{ $json.reportDate }})",
+        "message": "={{ $json.htmlReport }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1088,
+        592
+      ],
+      "id": "16056c7f-39ca-400d-95dc-65f70bc072e3",
+      "name": "Send Email Report",
+      "webhookId": "9a32ab84-5ced-4e45-a2d3-e3dc1824044f"
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0C440W1X45",
+          "mode": "list",
+          "cachedResultName": "sales-team"
+        },
+        "text": "={{ $json.slackSummary }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1088,
+        400
+      ],
+      "id": "6d964896-7d41-4d2a-907a-20ee8fab2cbb",
+      "name": "Send Slack Report",
+      "webhookId": "8228ff97-b107-4f3f-b815-f79faa9d9d8a"
+    },
+    {
+      "parameters": {
+        "content": "Weekly Report (Gmail & Slack)",
+        "height": 384,
+        "width": 1332,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -64,
+        368
+      ],
+      "id": "2d83af4e-830a-456c-be49-2c64b74536c9",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "B2B_Outreach_CRM_DEV "
+        },
+        "table": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "Suppression_List"
+        },
+        "options": {},
+        "sort": {
+          "property": []
+        }
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        624,
+        496
+      ],
+      "id": "727034a1-0e52-47eb-a450-c605f4d44527",
+      "name": "Get Suppressed Leads",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "content": "Email Reply Agent \n",
+        "height": 224,
+        "width": 704,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        240,
+        80
+      ],
+      "id": "69c88468-d929-4e23-8928-eb038fa3f0dd",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "filters": {}
+      },
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        288,
+        128
+      ],
+      "id": "ade7e11a-c375-4035-89bd-d24314af7f8c",
+      "name": "Get Recent Emails (Every Minute)"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "4 - Email Reply Agent (V2)"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        736,
+        128
+      ],
+      "id": "78bfe2f3-1e8d-4969-9acc-da75610a76a7",
+      "name": "Call Workflow 4 - Email reply Agent (V2)"
+    }
+  ],
+  "connections": {
+    "Extract Reply Data": {
+      "main": [
+        [
+          {
+            "node": "Call Workflow 4 - Email reply Agent (V2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every Sunday ( 9 am )": {
+      "main": [
+        [
+          {
+            "node": "Get All Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get All Leads": {
+      "main": [
+        [
+          {
+            "node": "Get Rejected Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Rejected Leads": {
+      "main": [
+        [
+          {
+            "node": "Get Suppressed Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Pipeline Report": {
+      "main": [
+        [
+          {
+            "node": "Send Slack Report",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send Email Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Suppressed Leads": {
+      "main": [
+        [
+          {
+            "node": "Build Pipeline Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Recent Emails (Every Minute)": {
+      "main": [
+        [
+          {
+            "node": "Extract Reply Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "TwqN1dPa7V1m1sxs",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "nodeGroups": []
+}

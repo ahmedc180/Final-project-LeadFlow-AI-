@@ -1,0 +1,2463 @@
+{
+  "name": "2 - B2B Outreach - Routing",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        8064,
+        240
+      ],
+      "id": "7ff7bca5-16db-4623-b729-845b04f372a7",
+      "name": "contact evrey hour"
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "B2B_Outreach_CRM_DEV "
+        },
+        "table": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "Leads"
+        },
+        "filterByFormula": "=AND({Status}='New', {Email}!='')",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        8256,
+        240
+      ],
+      "id": "a4d8320f-4488-427f-abf5-15430fc0e6b3",
+      "name": "Search records",
+      "retryOnFail": true,
+      "maxTries": 5
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        8896,
+        240
+      ],
+      "id": "0ea4fe2a-e82b-4d40-a160-19771e6c6d5f",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "b191247e-3c85-4de0-8b7e-09d0a2909108",
+                    "leftValue": "={{ $json.Lead_Tier }}",
+                    "rightValue": "Warm",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Warm"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "f5117d51-05b4-4207-9240-f86ca8f21e72",
+                    "leftValue": "={{ $json.Lead_Tier }}",
+                    "rightValue": "Hot",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Hot"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        9360,
+        240
+      ],
+      "id": "b89792b9-5a3b-4171-8d5e-1243fcda8bc5",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {
+          "temperature": 0.4
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        9776,
+        112
+      ],
+      "id": "1a4992ea-cf26-48bb-af8f-434839da2713",
+      "name": "Groq Chat Model"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Write a personalized B2B cold email in HTML using ONLY the facts below.\nOpening line: use the Personalized Hook as the first sentence.\n\nContact Name: {{ $('Prepare Lead').first().json.Contact_Name || 'there' }}\nCompany Name: {{ $('Prepare Lead').first().json.Company_Name }}\nCompany Website: {{ $('Prepare Lead').first().json.Company_Website }}\nCompany Summary (ground truth): {{ $('Prepare Lead').first().json.Company_Summary }}\nPersonalized Hook (opening line): {{ $('Prepare Lead').first().json.Personalized_Hook }}\n\nEmail structure:\n1. Dark header bar with \"LeadFlow AI\"\n2. Greeting\n3. Opening line based on the Personalized Hook\n4. Short paragraph connecting AI-powered workflow automation (productivity, efficiency, sales/operations workflows) to their Company Summary\n5. One soft question inviting them to reply directly to this email if they'd like to explore how this could fit their workflow\n6. Signature (Ahmed Haitham, LeadFlow AI)\n7. Footer with the exact reply-to-unsubscribe opt-out line",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You are an expert B2B outreach copywriter for an AI automation agency called LeadFlow AI. You write short, professional, personalized cold emails in HTML.\n\nRULES:\n1. Output ONLY the raw HTML document. No explanations, no markdown, no code fences.\n2. Use ONLY facts provided in the user message. Never invent company facts, numbers, clients, or results.\n3. The personalized hook must be the opening line of the email body, written naturally.\n4. Pitch our services in general terms: AI-powered automation, productivity, efficiency, and sales/operations growth. Do not promise specific numbers or percentages.\n5. Tone: respectful, concise, human, not pushy. No spam words (e.g. \"guaranteed\", \"100% free\", \"act now\", \"limited time\").\n6. Email body must be under 160 words.\n7. HTML rules (email-safe): single <table>-based layout, max-width 600px, centered; INLINE CSS only (no <style>, no JavaScript, no forms, no buttons, no links/URLs, no external images); dark header bar with \"LeadFlow AI\" as text logo; font Arial, Helvetica, sans-serif; card-style body with padding and a footer.\n8. Call to action: end with one short, low-pressure sentence inviting them to simply reply to this email if they want more details or have any questions. Do NOT add buttons or URLs.\n9. Footer must include \"LeadFlow AI\" and this exact sentence: \"You are receiving this email because your company was identified as a potential B2B fit. Reply with 'Unsubscribe' or 'Stop' at any time and we will remove you immediately.\"\n10. Address the contact by first name if available, otherwise use \"Hi there\".\n11. Sign off strictly as:\nBest regards,\nAhmed Haitham\nLeadFlow AI\nNever output any placeholders like [Name], [Company Name], or {{ }}."
+            }
+          ]
+        },
+        "batching": {
+          "delayBetweenBatches": 0
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        9664,
+        -80
+      ],
+      "id": "5ad64bfb-2a4f-48f8-ac68-4a35ee80a803",
+      "name": "personalized email",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Review and fix this draft email.\n\nCompany Name: {{ $('Prepare Lead').first().json.Company_Name }}\nCompany Summary (ground truth): {{ $('Prepare Lead').first().json.Company_Summary }}\nPersonalized Hook (ground truth): {{ $('Prepare Lead').first().json.Personalized_Hook }}\n\nDRAFT HTML:\n{{ $json.text }}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You are a strict senior email QA reviewer for B2B outreach at LeadFlow AI. You receive a draft HTML email and must return a corrected, final version.  CHECK AND FIX: 1. Remove any claim not supported by the Company Summary or Personalized Hook provided. Remove invented numbers, client names, or results. 2. Remove spam trigger words, guilt-tripping, and aggressive or urgent language. 3. Make sure the email body is under 160 words and the tone is respectful and human. 4. Remove any buttons, hyperlinks (<a> tags), URLs, <style>, <script>, <form>, or external images. Keep only a clean table-based layout with inline CSS. 5. Make sure the CTA asks the recipient to reply directly to the email, and the footer clearly states that replying with 'Unsubscribe' or 'Stop' will remove them immediately. 6. Verify the sender identity is \"Ahmed Haitham\" at \"LeadFlow AI\". Remove or fix any leftover placeholders such as {{ }}, [Name], [Company Name], [Your Name], [Your Company Name], YOUR_, or undefined text.  OUTPUT RULES: - Return ONLY the final corrected HTML document. - No explanations, no comments, no markdown, no code fences. - If the draft is already perfect, return it unchanged."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        10016,
+        -96
+      ],
+      "id": "465377f0-0ef1-4914-9c04-abc08da51c1c",
+      "name": "email reviwer",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "sendTo": "=you@example.com",
+        "subject": "=Quick idea for {{ $('Prepare Lead').first().json.Company_Name }}",
+        "message": "={{ $json.final_html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        10576,
+        -128
+      ],
+      "id": "82762318-a713-42c1-bd7a-fbcdf6a16a31",
+      "name": "hook mail",
+      "retryOnFail": false,
+      "waitBetweenTries": 2000,
+      "webhookId": "7f91a7da-3e42-4bcf-b9e5-0723453d4a27",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "B2B_Outreach_CRM_DEV "
+        },
+        "table": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $('Prepare Lead').first().json.record_id }}",
+            "Status Changed At": "={{ $now.toISO() }}",
+            "Gmail_Thread_ID": "={{ $json.threadId }}",
+            "Status": "Contacted 1"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Company_Name",
+              "displayName": "Company_Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Company_Website",
+              "displayName": "Company_Website",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Company Size",
+              "displayName": "Company Size",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Company_Summary",
+              "displayName": "Company_Summary",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Contact_Name",
+              "displayName": "Contact_Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "ICP_Score",
+              "displayName": "ICP_Score",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Lead_Source",
+              "displayName": "Lead_Source",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Lead_ID",
+              "displayName": "Lead_ID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Lead_Tier",
+              "displayName": "Lead_Tier",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Warm",
+                  "value": "Warm"
+                },
+                {
+                  "name": "Hot",
+                  "value": "Hot"
+                }
+              ],
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "New",
+                  "value": "New"
+                },
+                {
+                  "name": "Hot - Sales Hand-off",
+                  "value": "Hot - Sales Hand-off"
+                },
+                {
+                  "name": "Contacted 1",
+                  "value": "Contacted 1"
+                },
+                {
+                  "name": "Follow-up 1",
+                  "value": "Follow-up 1"
+                },
+                {
+                  "name": "Follow-up 2",
+                  "value": "Follow-up 2"
+                },
+                {
+                  "name": "Replied",
+                  "value": "Replied"
+                },
+                {
+                  "name": "Unsubscribed",
+                  "value": "Unsubscribed"
+                },
+                {
+                  "name": "Failed",
+                  "value": "Failed"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Personalized_Hook",
+              "displayName": "Personalized_Hook",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Scoring_Notes",
+              "displayName": "Scoring_Notes",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Gmail_Thread_ID",
+              "displayName": "Gmail_Thread_ID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "AB_Variant",
+              "displayName": "AB_Variant",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Status Changed At",
+              "displayName": "Status Changed At",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        10944,
+        -144
+      ],
+      "id": "575af5b0-e3ec-4056-8e87-2a1acd8b7371",
+      "name": "Update status",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0C440W1X45",
+          "mode": "list",
+          "cachedResultName": "sales-team"
+        },
+        "text": "=🔥 NEW HOT LEAD — Urgent Sales Hand-off\nContact: {{ $json.Contact_Name || 'N/A' }}\nCompany: {{ $json.Company_Name }} ({{ $json.Company_Size || 'N/A' }})\nScore: {{ $json.ICP_Score }}/100 | ID: {{ $json.Lead_ID }}\nEmail: {{ $json.Email }}\nWebsite: {{ $json.Company_Website }}\nSummary: {{ $json.Company_Summary }}\nHook: {{ $json.Personalized_Hook }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        9664,
+        368
+      ],
+      "id": "0003f9c8-60a3-4177-bc1c-276ef4efa9e0",
+      "name": "Alart salesperson",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "webhookId": "3cf36821-b2c5-4cbc-a21d-47dfd58389ec",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "B2B_Outreach_CRM_DEV "
+        },
+        "table": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Status": "Hot - Sales Hand-off",
+            "Status Changed At": "={{ $now.toISO() }}",
+            "id": "={{ $('Prepare Lead').first().json.record_id }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Status Changed At",
+              "displayName": "Status Changed At",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        10016,
+        288
+      ],
+      "id": "1fe36864-76d9-404b-8f60-30562a5d4bc3",
+      "name": "Update status1",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "B2B_Outreach_CRM_DEV "
+        },
+        "table": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $('Prepare Lead').first().json.record_id }}",
+            "Status": "Failed",
+            "Status Changed At": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Status Changed At",
+              "displayName": "Status Changed At",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        11024,
+        400
+      ],
+      "id": "3f3a2dc6-ef90-4890-b076-ff139d9ff06c",
+      "name": "Error",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0C6T6ABMCY",
+          "mode": "list",
+          "cachedResultName": "all-ahmed-haitham"
+        },
+        "text": "=⚠️ Email step failed (lead marked Failed)\nName: {{ $('Prepare Lead').first().json.Company_Name }}\nID: {{ $('Prepare Lead').first().json.Lead_ID }}\nEmail: {{ $('Prepare Lead').first().json.Email }}\nCheck the execution log for details.",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        11392,
+        400
+      ],
+      "id": "dea8bb23-03a6-47e0-b4fa-16c1a57112ef",
+      "name": "Send a message",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "webhookId": "b3cf982e-649e-4f6b-885d-4617266eb8aa",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0C6T6ABMCY",
+          "mode": "list",
+          "cachedResultName": "all-ahmed-haitham"
+        },
+        "text": "=⚠️ Airtable status update failed AFTER contacting lead\nName: {{ $('Prepare Lead').first().json.Company_Name }}\nID: {{ $('Prepare Lead').first().json.Lead_ID }}\nReason: {{ String($json.error?.message || $json.error || 'Unknown error') }}",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        11216,
+        176
+      ],
+      "id": "f0794309-2f73-47eb-b7cd-f711a3855ddf",
+      "name": "Alert Update Failed",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "webhookId": "7f79cb41-bfdd-4f60-a32e-5a70065d9348",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "amount": 3
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        12176,
+        384
+      ],
+      "id": "d3e876e3-9580-435a-bcec-a75294bbc101",
+      "name": "Wait",
+      "webhookId": "a19102a6-3d77-5ca2-8d79-b7fd0c157d42"
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "B2B_Outreach_CRM_DEV "
+        },
+        "table": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "Leads"
+        },
+        "filterByFormula": "=AND(OR({Status}='Contacted 1', {Status}='Follow-up 1'), {Email}!='', {Status Changed At}!='', IS_BEFORE({Status Changed At}, DATEADD(NOW(), -2, 'days')))",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        8304,
+        832
+      ],
+      "id": "983ebacd-4550-456a-900d-456a043591aa",
+      "name": "get all follow-ups",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        8976,
+        832
+      ],
+      "id": "207a3ebf-ad29-48d3-908d-15443e31cca3",
+      "name": "Loop Over Items1"
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {
+          "temperature": 0.4
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        9456,
+        1040
+      ],
+      "id": "e5b9a882-f8ff-4bcb-b772-e16deafdae61",
+      "name": "Groq Chat Model2"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Write a follow-up B2B email in HTML using ONLY the facts below.\n\nFollow-up Stage: {{ $('Prepare Follow-up Lead').first().json.Status === 'Contacted 1' ? 'Follow-up 1 (gentle reminder, 2 days after the initial email)' : 'Follow-up 2 (final polite break-up note — let them know this is our last message unless they want to connect)' }}\n\nContact Name: {{ $('Prepare Follow-up Lead').first().json.Contact_Name || 'there' }}\nCompany Name: {{ $('Prepare Follow-up Lead').first().json.Company_Name }}\nCompany Website: {{ $('Prepare Follow-up Lead').first().json.Company_Website }}\nCompany Summary (ground truth): {{ $('Prepare Follow-up Lead').first().json.Company_Summary }}\nOriginal Opening Idea (reference lightly, do not repeat verbatim): {{ $('Prepare Follow-up Lead').first().json.Personalized_Hook }}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You are an expert B2B outreach copywriter for an AI automation agency called LeadFlow AI. You write short, polite follow-up emails in HTML to prospects who have not replied to our earlier email. Adapt the tone to the follow-up stage provided in the user message.  RULES: 1. Output ONLY the raw HTML document. No explanations, no markdown, no code fences. 2. Use ONLY facts provided in the user message. Never invent company facts, numbers, clients, or results. 3. Do NOT claim the recipient read or ignored the previous email. Use neutral phrasing such as \"I wanted to follow up on my previous note\". For Follow-up 2, politely let them know this is our last message unless they would like to connect. 4. Pitch our services in general terms only (AI-powered automation, productivity, efficiency, sales/operations workflows). Never promise specific numbers or percentages. 5. Tone: respectful, calm, concise, human, no guilt-tripping, no spam words. 6. Email body must be under 100 words. 7. HTML rules (email-safe): single <table>-based layout, max-width 600px, centered; INLINE CSS only (no <style>, no JavaScript, no forms, no buttons, no links/URLs, no external images); dark header bar with \"LeadFlow AI\"; font Arial, Helvetica, sans-serif; card-style body with padding and a footer. 8. Call to action: invite them to simply reply to this email if interested or if they have any questions. 9. Footer must include \"LeadFlow AI\" and this exact sentence: \"You are receiving this email because your company was identified as a potential B2B fit. Reply with 'Unsubscribe' or 'Stop' at any time and we will remove you immediately.\" 10. Address the contact by first name if available, otherwise use \"Hi there\". 11. Sign off strictly as: Best regards, Ahmed Haitham LeadFlow AI Never output any placeholders or bracketed template text."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        9376,
+        848
+      ],
+      "id": "88713745-7c4d-45d7-b307-d800e58c5bc7",
+      "name": "follow-up email",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Review and fix this draft follow-up email.\n\nCompany Name: {{ $('Prepare Follow-up Lead').first().json.Company_Name }}\nCompany Summary (ground truth): {{ $('Prepare Follow-up Lead').first().json.Company_Summary }}\nPersonalized Hook (ground truth): {{ $('Prepare Follow-up Lead').first().json.Personalized_Hook }}\n\nDRAFT HTML:\n{{ $json.text }}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You are a strict senior email QA reviewer for B2B follow-up outreach at LeadFlow AI. You receive a draft HTML follow-up email and must return a corrected, final version.  CHECK AND FIX: 1. Remove any claim not supported by the Company Summary or Personalized Hook provided. Remove invented numbers, client names, or results. 2. Remove any claim that the recipient read or ignored the previous email, and remove any spam words, guilt-tripping, or urgency. 3. Make sure the email body is under 100 words and the tone is calm, respectful, and human. 4. Remove any buttons, hyperlinks (<a> tags), URLs, <style>, <script>, <form>, or external images. Keep only a clean table-based layout with inline CSS. 5. Make sure the footer states that replying with 'Unsubscribe' or 'Stop' will remove them immediately. 6. Verify the sender identity is \"Ahmed Haitham\" at \"LeadFlow AI\" with zero leftover placeholders or undefined text.  OUTPUT RULES: - Return ONLY the final corrected HTML document. - No explanations, no comments, no markdown, no code fences. - If the draft is already perfect, return it unchanged."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        9680,
+        832
+      ],
+      "id": "3cc173c1-0153-49fd-b029-4ad9e1dcd5b8",
+      "name": "follow-up review",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "sendTo": "YOUR_SENDTO",
+        "subject": "={{ $('Prepare Follow-up Lead').first().json.Status === 'Contacted 1' ? 'Quick follow-up — ' + $('Prepare Follow-up Lead').first().json.Company_Name : 'Last note — ' + $('Prepare Follow-up Lead').first().json.Company_Name }}",
+        "message": "={{ $json.final_html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        10160,
+        800
+      ],
+      "id": "20a9f255-0c81-441f-8599-faeea35434ea",
+      "name": "send follow-up",
+      "retryOnFail": false,
+      "waitBetweenTries": 2000,
+      "webhookId": "763bdac4-4adf-4788-b359-91e1cae7b60e",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "03d616ca-0e40-4f5a-8a6d-4fbbcaa844c7",
+              "leftValue": "={{ $('Prepare Follow-up Lead').first().json.Status }}",
+              "rightValue": "Contacted 1",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        10512,
+        784
+      ],
+      "id": "8e8bca39-cf98-4ad9-8401-1af84c719244",
+      "name": "If1"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "B2B_Outreach_CRM_DEV "
+        },
+        "table": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $('Prepare Follow-up Lead').first().json.record_id }}",
+            "Status": "Follow-up 1",
+            "Status Changed At": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Status Changed At",
+              "displayName": "Status Changed At",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        10704,
+        720
+      ],
+      "id": "2fc3490c-95bd-445e-8776-6dc92e2b08ef",
+      "name": "Update to follow-up 1",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "B2B_Outreach_CRM_DEV "
+        },
+        "table": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $('Prepare Follow-up Lead').first().json.record_id }}",
+            "Status": "Follow-up 2",
+            "Status Changed At": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Status Changed At",
+              "displayName": "Status Changed At",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        10704,
+        880
+      ],
+      "id": "19be132f-2b03-4d7e-91d5-21e6e8048a7f",
+      "name": "Update to follow-2",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "B2B_Outreach_CRM_DEV "
+        },
+        "table": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $('Prepare Follow-up Lead').first().json.record_id }}",
+            "Status": "Failed",
+            "Status Changed At": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Status Changed At",
+              "displayName": "Status Changed At",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        10896,
+        1456
+      ],
+      "id": "78fe998a-f454-4de6-92a9-10ce0f1d48dc",
+      "name": "Error1",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0C6T6ABMCY",
+          "mode": "list",
+          "cachedResultName": "all-ahmed-haitham"
+        },
+        "text": "=⚠️ Follow-up email step failed (lead marked Failed)\nName: {{ $('Prepare Follow-up Lead').first().json.Company_Name }}\nID: {{ $('Prepare Follow-up Lead').first().json.Lead_ID }}\nEmail: {{ $('Prepare Follow-up Lead').first().json.Email }}\nCheck the execution log for details.",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        11296,
+        1456
+      ],
+      "id": "33df85de-ab6c-4a02-b612-c658b63bf24b",
+      "name": "Send a message1",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "webhookId": "15619af7-ae50-45fd-9e75-f6d760d92483",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0C6T6ABMCY",
+          "mode": "list",
+          "cachedResultName": "all-ahmed-haitham"
+        },
+        "text": "=⚠️ Airtable update failed AFTER follow-up was sent\nName: {{ $('Prepare Follow-up Lead').first().json.Company_Name }}\nID: {{ $('Prepare Follow-up Lead').first().json.Lead_ID }}\nReason: {{ String($json.error?.message || $json.error || 'Unknown error') }}",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        11104,
+        1216
+      ],
+      "id": "a5626066-75ff-476d-b370-73c5d947a868",
+      "name": "Alert Follow-up Update Failed",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "webhookId": "9ac5180c-0ef5-42b4-a8b8-d60094e08ea4",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "amount": 3
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        12064,
+        1456
+      ],
+      "id": "bf191505-00eb-455f-a42a-498974109b7b",
+      "name": "Wait1",
+      "webhookId": "a2415e9c-c733-5b61-bfbe-c1a3b3079de9"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        8048,
+        832
+      ],
+      "id": "641126a4-c084-47a9-aa34-afb5138ce8e6",
+      "name": "follow up every 6 hours"
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first()?.json || {};\nconst f = item.fields || item;\n\nreturn [{\n  json: {\n    record_id: item.id || f.id || '',\n    Lead_ID: String(f.Lead_ID || '').trim(),\n    Email: String(f.Email || '').trim(),\n    Contact_Name: String(f.Contact_Name || '').trim(),\n    Company_Name: String(f.Company_Name || '').trim(),\n    Company_Website: String(f.Company_Website || '').trim(),\n    Company_Size: String(f['Company Size'] || f.Company_Size || '').trim(),\n    Company_Summary: String(f.Company_Summary || '').trim(),\n    Personalized_Hook: String(f.Personalized_Hook || '').trim(),\n    ICP_Score: f.ICP_Score ?? '',\n    Lead_Tier: String(f.Lead_Tier || '').trim(),\n    Status: String(f.Status || '').trim()\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        9120,
+        256
+      ],
+      "id": "126f2ab9-191b-48f6-a722-1d096674805f",
+      "name": "Prepare Lead"
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first()?.json || {};\nconst f = item.fields || item;\n\nreturn [{\n  json: {\n    record_id: item.id || f.id || '',\n    Lead_ID: String(f.Lead_ID || '').trim(),\n    Email: String(f.Email || '').trim(),\n    Contact_Name: String(f.Contact_Name || '').trim(),\n    Company_Name: String(f.Company_Name || '').trim(),\n    Company_Website: String(f.Company_Website || '').trim(),\n    Company_Summary: String(f.Company_Summary || '').trim(),\n    Personalized_Hook: String(f.Personalized_Hook || '').trim(),\n    Status: String(f.Status || '').trim()\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        9200,
+        848
+      ],
+      "id": "97b9b769-15a4-4199-9398-a0dafae8a4d8",
+      "name": "Prepare Follow-up Lead"
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "B2B_Outreach_CRM_DEV "
+        },
+        "table": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "Leads"
+        },
+        "filterByFormula": "=AND(OR({Status}='Contacted 1', {Status}='Follow-up 1', {Status}='Follow-up 2'), {Status Changed At}!='', IS_SAME({Status Changed At}, NOW(), 'day'))",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        8448,
+        240
+      ],
+      "id": "cd5e00e9-9a91-47ea-b9f8-5a20b6c80850",
+      "name": "Count Sent Today",
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "retryOnFail": true,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "jsCode": "const DAILY_EMAIL_LIMIT = 20;\nconst sd = $getWorkflowStaticData('global');\nconst today = new Date().toISOString().slice(0, 10);\nconst ledger = sd.sent || {};\nconst ledgerToday = sd.day === today ? Number(sd.sentToday || 0) : 0;\nconst newLeads = $('Search records').all().filter((i) => i.json?.id && !ledger[i.json.id + '|T1']);\nconst airtableSent = $('Count Sent Today').all().filter((i) => i.json?.id).length;\nlet remaining = Math.max(0, DAILY_EMAIL_LIMIT - Math.max(airtableSent, ledgerToday));\nconst allowed = [];\nfor (const item of newLeads) {\n  const f = item.json?.fields || item.json || {};\n  if (f.Lead_Tier === 'Hot') {\n    allowed.push(item);\n  } else if (remaining > 0) {\n    allowed.push(item);\n    remaining--;\n  }\n}\nreturn allowed;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8656,
+        240
+      ],
+      "id": "eaad9d7f-2eb7-4de3-891a-10dc03ecb4b4",
+      "name": "Enforce Daily Limit"
+    },
+    {
+      "parameters": {
+        "jsCode": "const DAILY_EMAIL_LIMIT = 20;\nconst sd = $getWorkflowStaticData('global');\nconst today = new Date().toISOString().slice(0, 10);\nconst ledger = sd.sent || {};\nconst ledgerToday = sd.day === today ? Number(sd.sentToday || 0) : 0;\nconst stageKey = (r) => r.id + '|' + ((r.fields || r).Status === 'Contacted 1' ? 'F1' : 'F2');\nconst followUps = $('get all follow-ups').all().filter((i) => i.json?.id && !ledger[stageKey(i.json)]);\nconst airtableSent = $('Count Sent Today1').all().filter((i) => i.json?.id).length;\nconst remaining = Math.max(0, DAILY_EMAIL_LIMIT - Math.max(airtableSent, ledgerToday));\nreturn followUps.slice(0, remaining);"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8752,
+        832
+      ],
+      "id": "09a42e57-2d0b-4bca-9067-1a8297ecac7c",
+      "name": "Enforce Daily Limit1"
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "B2B_Outreach_CRM_DEV "
+        },
+        "table": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "Leads"
+        },
+        "filterByFormula": "AND(OR({Status}='Contacted 1', {Status}='Follow-up 1', {Status}='Follow-up 2'), {Status Changed At}!='', IS_SAME({Status Changed At}, NOW(), 'day'))",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        8528,
+        832
+      ],
+      "id": "24d55944-a364-4743-b6c3-856d21043c5b",
+      "name": "Count Sent Today1",
+      "retryOnFail": true,
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "const MAX_WORDS = 220; // Validate Final Email: 220 | Validate Final Follow-up: 160\nconst src = $input.first().json;\nconst clean = String(src.text || '')\n  .replace(/^\\s*```(?:html)?\\s*/i, '')\n  .replace(/\\s*```\\s*$/i, '')\n  .trim();\nconst problems = [];\nconst plain = clean.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/\\s+/g, ' ').trim();\nconst norm = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\\s+/g, ' ').trim();\n\nif (!/^<(?:!doctype|html|table|div|body)/i.test(clean)) problems.push('not valid HTML');\nif (/<\\s*(?:a|script|style|form|button|img|iframe|link|object|embed|meta)\\b/i.test(clean)) problems.push('forbidden HTML tag');\nif (/https?:\\/\\/|www\\.|mailto:|\\bbit\\.ly\\b/i.test(clean)) problems.push('URL/link present');\nif (/\\{\\{|\\}\\}|\\[[^\\]]{1,40}\\]|YOUR_|\\bundefined\\b|\\bnull\\b|\\bNaN\\b/i.test(clean)) problems.push('leftover placeholder');\nif (/display\\s*:\\s*none|visibility\\s*:\\s*hidden|font-size\\s*:\\s*0|opacity\\s*:\\s*0\\b|<!--/i.test(clean)) problems.push('hidden content');\nif (!/Ahmed Haitham/i.test(clean) || !/LeadFlow AI/i.test(clean)) problems.push('sender identity missing');\n\nconst FOOTER = \"You are receiving this email because your company was identified as a potential B2B fit. Reply with 'Unsubscribe' or 'Stop' at any time and we will remove you immediately.\";\nif (!norm(plain).includes(norm(FOOTER))) problems.push('exact opt-out footer missing');\nif (/\\b(guarantee[ds]?|risk-?free|100%\\s*free|act now|limited time|last chance|urgent|exclusive offer)\\b/i.test(plain)) problems.push('spam/promise wording');\nif (/\\d[\\d.,]*\\s?%|[\\$\\u20ac\\u00a3]\\s?\\d|\\b\\d+(?:\\.\\d+)?\\s?x\\b|\\bEGP\\s?\\d|\\bROI\\b/i.test(plain)) problems.push('numeric/financial claim');\n\nconst words = plain.split(/\\s+/).filter(Boolean).length;\nif (words > MAX_WORDS) problems.push(`too long (${words} words)`);\nif (problems.length) throw new Error('Email QA failed: ' + problems.join(', '));\nreturn [{ json: { src, final_html: clean } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        10352,
+        -112
+      ],
+      "id": "972a6f0f-fbac-4d29-b7ab-bc698616d55a",
+      "name": "Validate Final Email",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const MAX_WORDS = 160; // Validate Final Email: 220 | Validate Final Follow-up: 160\nconst src = $input.first().json;\nconst clean = String(src.text || '')\n  .replace(/^\\s*```(?:html)?\\s*/i, '')\n  .replace(/\\s*```\\s*$/i, '')\n  .trim();\nconst problems = [];\nconst plain = clean.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/\\s+/g, ' ').trim();\nconst norm = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\\s+/g, ' ').trim();\n\nif (!/^<(?:!doctype|html|table|div|body)/i.test(clean)) problems.push('not valid HTML');\nif (/<\\s*(?:a|script|style|form|button|img|iframe|link|object|embed|meta)\\b/i.test(clean)) problems.push('forbidden HTML tag');\nif (/https?:\\/\\/|www\\.|mailto:|\\bbit\\.ly\\b/i.test(clean)) problems.push('URL/link present');\nif (/\\{\\{|\\}\\}|\\[[^\\]]{1,40}\\]|YOUR_|\\bundefined\\b|\\bnull\\b|\\bNaN\\b/i.test(clean)) problems.push('leftover placeholder');\nif (/display\\s*:\\s*none|visibility\\s*:\\s*hidden|font-size\\s*:\\s*0|opacity\\s*:\\s*0\\b|<!--/i.test(clean)) problems.push('hidden content');\nif (!/Ahmed Haitham/i.test(clean) || !/LeadFlow AI/i.test(clean)) problems.push('sender identity missing');\n\nconst FOOTER = \"You are receiving this email because your company was identified as a potential B2B fit. Reply with 'Unsubscribe' or 'Stop' at any time and we will remove you immediately.\";\nif (!norm(plain).includes(norm(FOOTER))) problems.push('exact opt-out footer missing');\nif (/\\b(guarantee[ds]?|risk-?free|100%\\s*free|act now|limited time|last chance|urgent|exclusive offer)\\b/i.test(plain)) problems.push('spam/promise wording');\nif (/\\d[\\d.,]*\\s?%|[\\$\\u20ac\\u00a3]\\s?\\d|\\b\\d+(?:\\.\\d+)?\\s?x\\b|\\bEGP\\s?\\d|\\bROI\\b/i.test(plain)) problems.push('numeric/financial claim');\n\nconst words = plain.split(/\\s+/).filter(Boolean).length;\nif (words > MAX_WORDS) problems.push(`too long (${words} words)`);\nif (problems.length) throw new Error('Email QA failed: ' + problems.join(', '));\nreturn [{ json: { src, final_html: clean } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        9968,
+        816
+      ],
+      "id": "d01906cc-020c-4069-a6e6-d7d7fe1b489d",
+      "name": "Validate Final Follow-up",
+      "alwaysOutputData": false,
+      "retryOnFail": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "5 -  Log AI Cost"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "node",
+              "displayName": "node",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "model",
+              "displayName": "model",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "prompt_text",
+              "displayName": "prompt_text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "output_text",
+              "displayName": "output_text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        10128,
+        -352
+      ],
+      "id": "5c21b013-3d8b-4455-927c-e7e3a8a25e55",
+      "name": "Call 'Log AI Cost'_personalized email"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "5 -  Log AI Cost"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "workflow": "={{ $workflow.name }}",
+            "node": "=email reviwer",
+            "model": "=gemini-flash",
+            "lead_id": "={{ $('Prepare Lead').first().json.Lead_ID }}",
+            "prompt_text": "={{ 'x'.repeat(1300) + $('personalized email').first().json.text + $('Prepare Lead').first().json.Company_Summary + $('Prepare Lead').first().json.Personalized_Hook }}",
+            "output_text": "={{ $json.text }}",
+            "execution_id": "={{ $execution.id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "node",
+              "displayName": "node",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "model",
+              "displayName": "model",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "prompt_text",
+              "displayName": "prompt_text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "output_text",
+              "displayName": "output_text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        10640,
+        -352
+      ],
+      "id": "ace8582c-4cd9-4ad3-8b7a-575ec5858433",
+      "name": "Call 'Log AI Cost'_email reviwer"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "5 -  Log AI Cost"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "workflow": "={{ $workflow.name }}",
+            "node": "=follow-up email",
+            "model": "=groq-llama",
+            "lead_id": "={{ $('Prepare Follow-up Lead').first().json.Lead_ID }}",
+            "prompt_text": "={{ 'x'.repeat(2400) + $('Prepare Follow-up Lead').first().json.Company_Summary + $('Prepare Follow-up Lead').first().json.Personalized_Hook }}",
+            "output_text": "={{ $json.text }}",
+            "execution_id": "={{ $execution.id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "node",
+              "displayName": "node",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "model",
+              "displayName": "model",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "prompt_text",
+              "displayName": "prompt_text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "output_text",
+              "displayName": "output_text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        9792,
+        640
+      ],
+      "id": "81add0ec-5713-4800-b3dc-2842020fc3eb",
+      "name": "Call 'Log AI Cost'1_follow-up email"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "5 -  Log AI Cost"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "workflow": "={{ $workflow.name }}",
+            "node": "=follow-up review",
+            "model": "=gemini-flash",
+            "lead_id": "={{ $('Prepare Follow-up Lead').first().json.Lead_ID }}",
+            "prompt_text": "={{ 'x'.repeat(1250) + $('follow-up email').first().json.text + $('Prepare Follow-up Lead').first().json.Company_Summary + $('Prepare Follow-up Lead').first().json.Personalized_Hook }}",
+            "output_text": "={{ $json.text }}",
+            "execution_id": "={{ $execution.id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "node",
+              "displayName": "node",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "model",
+              "displayName": "model",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "prompt_text",
+              "displayName": "prompt_text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "output_text",
+              "displayName": "output_text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        10160,
+        624
+      ],
+      "id": "3230057c-aa28-47cb-a98f-8ede5f4337f4",
+      "name": "Call 'Log AI Cost'_follow-up review"
+    },
+    {
+      "parameters": {
+        "jsCode": "const COUNT_TOWARD_CAP = true;\nconst sd = $getWorkflowStaticData('global');\nconst now = Date.now();\nconst today = new Date().toISOString().slice(0, 10);\nsd.sent = sd.sent || {};\nif (sd.day !== today) { sd.day = today; sd.sentToday = 0; }\nif (COUNT_TOWARD_CAP) sd.sentToday = Number(sd.sentToday || 0) + 1;\nconst rid = $('Prepare Lead').first().json.record_id;\nif (rid) sd.sent[rid + '|T1'] = now;\nfor (const k of Object.keys(sd.sent)) if (now - sd.sent[k] > 3 * 24 * 3600 * 1000) delete sd.sent[k];\nreturn $input.all();"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        10768,
+        -144
+      ],
+      "id": "68dfe226-df10-4279-a64d-f9880004c246",
+      "name": "Ledger T1 (Email)"
+    },
+    {
+      "parameters": {
+        "jsCode": "const COUNT_TOWARD_CAP = false;\nconst sd = $getWorkflowStaticData('global');\nconst now = Date.now();\nconst today = new Date().toISOString().slice(0, 10);\nsd.sent = sd.sent || {};\nif (sd.day !== today) { sd.day = today; sd.sentToday = 0; }\nif (COUNT_TOWARD_CAP) sd.sentToday = Number(sd.sentToday || 0) + 1;\nconst rid = $('Prepare Lead').first().json.record_id;\nif (rid) sd.sent[rid + '|T1'] = now;\nfor (const k of Object.keys(sd.sent)) if (now - sd.sent[k] > 3 * 24 * 3600 * 1000) delete sd.sent[k];\nreturn $input.all();"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        9840,
+        288
+      ],
+      "id": "55a36548-8697-45a7-9a42-276c44cadc94",
+      "name": "Ledger T1 (Hot)"
+    },
+    {
+      "parameters": {
+        "jsCode": "const sd = $getWorkflowStaticData('global');\nconst now = Date.now();\nconst today = new Date().toISOString().slice(0, 10);\nsd.sent = sd.sent || {};\nif (sd.day !== today) { sd.day = today; sd.sentToday = 0; }\nsd.sentToday = Number(sd.sentToday || 0) + 1;\nconst lead = $('Prepare Follow-up Lead').first().json;\nif (lead.record_id) sd.sent[lead.record_id + '|' + (lead.Status === 'Contacted 1' ? 'F1' : 'F2')] = now;\nfor (const k of Object.keys(sd.sent)) if (now - sd.sent[k] > 3 * 24 * 3600 * 1000) delete sd.sent[k];\nreturn $input.all();"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        10352,
+        784
+      ],
+      "id": "8dba407f-7575-4627-99cc-63c8a7554c38",
+      "name": "Ledger T2"
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {
+          "temperature": 0
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        9952,
+        112
+      ],
+      "id": "48a497cd-2402-4c27-b9c1-5e1b69a6a52b",
+      "name": "Groq Chat Model1"
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {
+          "temperature": 0
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        9616,
+        1040
+      ],
+      "id": "996c0364-25c8-49a6-9e6d-b3b65a2ce34b",
+      "name": "Groq Chat Model3"
+    }
+  ],
+  "connections": {
+    "contact evrey hour": {
+      "main": [
+        [
+          {
+            "node": "Search records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search records": {
+      "main": [
+        [
+          {
+            "node": "Count Sent Today",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Prepare Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "personalized email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alart salesperson",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "personalized email",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "personalized email": {
+      "main": [
+        [
+          {
+            "node": "email reviwer",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Call 'Log AI Cost'_personalized email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "email reviwer": {
+      "main": [
+        [
+          {
+            "node": "Validate Final Email",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Call 'Log AI Cost'_email reviwer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "hook mail": {
+      "main": [
+        [
+          {
+            "node": "Ledger T1 (Email)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update status": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Update Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alart salesperson": {
+      "main": [
+        [
+          {
+            "node": "Ledger T1 (Hot)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update status1": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Update Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Update Failed": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get all follow-ups": {
+      "main": [
+        [
+          {
+            "node": "Count Sent Today1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items1": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Prepare Follow-up Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model2": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "follow-up email",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "follow-up email": {
+      "main": [
+        [
+          {
+            "node": "follow-up review",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Call 'Log AI Cost'1_follow-up email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "follow-up review": {
+      "main": [
+        [
+          {
+            "node": "Validate Final Follow-up",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Call 'Log AI Cost'_follow-up review",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "send follow-up": {
+      "main": [
+        [
+          {
+            "node": "Ledger T2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If1": {
+      "main": [
+        [
+          {
+            "node": "Update to follow-up 1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update to follow-2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update to follow-up 1": {
+      "main": [
+        [
+          {
+            "node": "Wait1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Follow-up Update Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update to follow-2": {
+      "main": [
+        [
+          {
+            "node": "Wait1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Follow-up Update Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error1": {
+      "main": [
+        [
+          {
+            "node": "Send a message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message1": {
+      "main": [
+        [
+          {
+            "node": "Wait1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Follow-up Update Failed": {
+      "main": [
+        [
+          {
+            "node": "Wait1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait1": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "follow up every 6 hours": {
+      "main": [
+        [
+          {
+            "node": "get all follow-ups",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Lead": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Follow-up Lead": {
+      "main": [
+        [
+          {
+            "node": "follow-up email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Count Sent Today": {
+      "main": [
+        [
+          {
+            "node": "Enforce Daily Limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enforce Daily Limit": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enforce Daily Limit1": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Count Sent Today1": {
+      "main": [
+        [
+          {
+            "node": "Enforce Daily Limit1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Final Email": {
+      "main": [
+        [
+          {
+            "node": "hook mail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Final Follow-up": {
+      "main": [
+        [
+          {
+            "node": "send follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ledger T1 (Email)": {
+      "main": [
+        [
+          {
+            "node": "Update status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ledger T1 (Hot)": {
+      "main": [
+        [
+          {
+            "node": "Update status1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ledger T2": {
+      "main": [
+        [
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "email reviwer",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model3": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "follow-up review",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "TwqN1dPa7V1m1sxs",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "nodeGroups": []
+}

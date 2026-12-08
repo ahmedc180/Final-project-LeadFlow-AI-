@@ -1,0 +1,317 @@
+{
+  "name": "6 - Global Error Handler",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json || {};\nconst wf   = data.workflow || {};\nconst ex   = data.execution || {};\nconst trig = data.trigger || {};\nconst err  = ex.error || trig.error || {};\n\nconst message  = String(err.message || 'Unknown error').replace(/\\s+/g, ' ').slice(0, 500);\nconst node     = ex.lastNodeExecuted || err.node?.name || 'Trigger / unknown';\nconst wfName   = wf.name || 'Unknown workflow';\nconst mode     = ex.mode || trig.mode || 'unknown';\nconst execId   = ex.id || '';\nconst execUrl  = ex.url || '';\nconst isTrigger = !ex.id && !!trig.error;\n\n// ---------- Throttle: same error from same workflow/node is ALERTED once per 15 min (always logged) ----------\nconst COOLDOWN_MS = 15 * 60 * 1000;\nconst store = $getWorkflowStaticData('global');\nstore.seen = store.seen || {};\nconst now = Date.now();\nfor (const k of Object.keys(store.seen)) {\n  if (now - store.seen[k].at > 24 * 60 * 60 * 1000) delete store.seen[k];\n}\nconst key = `${wf.id || wfName}|${node}|${message.slice(0, 80)}`;\nconst prev = store.seen[key];\nlet should_notify = true;\nlet suppressed = 0;\nif (prev && now - prev.at < COOLDOWN_MS) {\n  prev.count = (prev.count || 0) + 1;\n  should_notify = false;            // alert is throttled, but the error is STILL logged to the sheet\n} else {\n  suppressed = prev ? (prev.count || 0) : 0;\n  store.seen[key] = { at: now, count: 0 };\n}\n\n// ---------- Hint: likely cause ----------\nconst HINTS = [\n  [/429|rate.?limit|quota|too many requests/i, 'AI/API rate limit (Groq/Gemini/Airtable). Wait a bit or lower the batch size.'],\n  [/401|403|unauthori[sz]ed|forbidden|invalid.*(token|credential)|token.*expired|invalid_grant/i, 'Credentials expired or lack permission. Reconnect the credential in n8n.'],\n  [/ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|timeout|timed out|getaddrinfo/i, 'Network/timeout problem reaching an external service or the lead website.'],\n  [/Email QA failed|Disallowed URL|Forbidden promise|Reply too short/i, 'A guardrail blocked an AI-written email. Check the AI prompt/output.'],\n  [/not valid JSON|Unexpected token|JSON/i, 'AI or webhook returned malformed JSON. Inspect the failing node output.'],\n  [/Could not find|NOT_FOUND|404|record.*not found|UNKNOWN_FIELD_NAME|INVALID_VALUE_FOR_COLUMN|Invalid.*field/i, 'Airtable record/field problem. Check column names and select-option values.'],\n  [/channel_not_found|not_in_channel|invalid_auth/i, 'Slack issue. Invite the app to the channel or reconnect Slack.'],\n  [/Referenced node|Cannot read propert|undefined|is not defined|is not a function/i, 'Expression/code bug. A referenced node or field is missing in this run.']\n];\nconst hint = (HINTS.find(([re]) => re.test(message + ' ' + (err.description || ''))) || [])[1]\n  || 'Open the execution and check the failed node input/output.';\n\nconst critical = /outreach|follow|reply|intake/i.test(wfName);\nconst sev = critical ? '🔴 HIGH' : '🟠 MEDIUM';\nconst time = new Date().toLocaleString('en-GB', { timeZone: 'Africa/Cairo', hour12: false }) + ' (Cairo)';\nconst esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));\n\nconst slack_text =\n`🚨 *Workflow Failed* — ${sev}\n• *Workflow:* ${wfName}\n• *Failed node:* ${node}${isTrigger ? ' (trigger error)' : ''}\n• *Error:* ${message}\n• *Likely cause:* ${hint}\n• *Mode:* ${mode}${execId ? ' | *Execution:* #' + execId : ''}\n• *Time:* ${time}` +\n(suppressed ? `\\n• *Repeated:* ${suppressed} similar error(s) were suppressed since the last alert` : '') +\n(execUrl ? `\\n• *Open:* ${execUrl}` : '');\n\nconst email_html = `\n<div style=\"font-family:Arial,sans-serif;max-width:600px;margin:auto;border:1px solid #fecaca;border-radius:8px;padding:20px;\">\n  <h2 style=\"color:#b91c1c;margin-top:0;\">Workflow Failed — ${esc(sev)}</h2>\n  <table style=\"width:100%;border-collapse:collapse;\">\n    <tr><td style=\"padding:8px;border:1px solid #e2e8f0;\"><b>Workflow</b></td><td style=\"padding:8px;border:1px solid #e2e8f0;\">${esc(wfName)}</td></tr>\n    <tr><td style=\"padding:8px;border:1px solid #e2e8f0;\"><b>Failed node</b></td><td style=\"padding:8px;border:1px solid #e2e8f0;\">${esc(node)}</td></tr>\n    <tr><td style=\"padding:8px;border:1px solid #e2e8f0;\"><b>Error</b></td><td style=\"padding:8px;border:1px solid #e2e8f0;\">${esc(message)}</td></tr>\n    <tr><td style=\"padding:8px;border:1px solid #e2e8f0;\"><b>Likely cause</b></td><td style=\"padding:8px;border:1px solid #e2e8f0;\">${esc(hint)}</td></tr>\n    <tr><td style=\"padding:8px;border:1px solid #e2e8f0;\"><b>Mode / Execution</b></td><td style=\"padding:8px;border:1px solid #e2e8f0;\">${esc(mode)} ${execId ? '/ #' + esc(execId) : ''}</td></tr>\n    <tr><td style=\"padding:8px;border:1px solid #e2e8f0;\"><b>Time</b></td><td style=\"padding:8px;border:1px solid #e2e8f0;\">${esc(time)}</td></tr>\n    ${suppressed ? `<tr><td style=\"padding:8px;border:1px solid #e2e8f0;\"><b>Suppressed repeats</b></td><td style=\"padding:8px;border:1px solid #e2e8f0;\">${suppressed}</td></tr>` : ''}\n  </table>\n  ${execUrl ? `<p><a href=\"${esc(execUrl)}\">Open execution in n8n</a></p>` : ''}\n</div>`;\n\nreturn [{ json: {\n  should_notify,\n  log_timestamp: new Date().toISOString(),\n  severity_label: critical ? 'High' : 'Medium',\n  workflow_name: wfName,\n  failed_node: node,\n  error_message: message,\n  hint,\n  severity: sev,\n  execution_id: execId,\n  execution_url: execUrl,\n  slack_text,\n  email_subject: `[n8n ERROR] ${wfName} — ${node}`,\n  email_html\n} }];"
+      },
+      "id": "51af1ad5-4a06-4cf2-b6b9-4febb6582555",
+      "name": "Format Error & Throttle",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "3ea279cb-b1ff-4fb4-a27a-fc4776a7b8b1",
+              "leftValue": "={{ $json.should_notify }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "0f626e65-876c-40d1-bd0b-07f52b5d4de3",
+      "name": "Should Notify?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0C4MAZGFLK",
+          "mode": "list",
+          "cachedResultName": "new-channel"
+        },
+        "text": "={{ $json.slack_text }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "582c467c-8762-4bab-ba57-34a0db08dda9",
+      "name": "Slack Error Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        848,
+        208
+      ],
+      "webhookId": "63b277b0-3548-4a72-88c2-1427e83e5138",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "sendTo": "YOUR_SENDTO",
+        "subject": "={{ $json.email_subject }}",
+        "message": "={{ $json.email_html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "3aa6e21f-dc64-460d-8988-064479dfa4f8",
+      "name": "Email Error Alert",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        848,
+        400
+      ],
+      "webhookId": "ba52fb04-005d-4db3-b25c-e56ad310a468",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "B2B_Outreach_CRM_DEV "
+        },
+        "table": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "Error_log"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Alert_Sent": "={{ $json.should_notify }}",
+            "Timestamp": "={{ $json.log_timestamp }}",
+            "Severity": "={{ $json.severity_label }}",
+            "Execution_URL": "={{ $json.execution_url }}",
+            "Workflow": "={{ $json.workflow_name }}",
+            "Failed_Node": "={{ $json.failed_node }}",
+            "Error_Message": "={{ $json.error_message }}",
+            "Execution_ID": "={{ $json.execution_id }}",
+            "Status": "Open",
+            "Likely_Cause": "={{ $json.hint }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Workflow",
+              "displayName": "Workflow",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Failed_Node",
+              "displayName": "Failed_Node",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Error_Message",
+              "displayName": "Error_Message",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Likely_Cause",
+              "displayName": "Likely_Cause",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Severity",
+              "displayName": "Severity",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Execution_ID",
+              "displayName": "Execution_ID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Execution_URL",
+              "displayName": "Execution_URL",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Alert_Sent",
+              "displayName": "Alert_Sent",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "e924a76d-0ec9-40ab-8b4b-ca7d2fe852f1",
+      "name": "Log Error to Airtable",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        848,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {},
+      "id": "c8b36858-8228-4859-bdc4-14aa2ca8da1a",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        336
+      ]
+    }
+  ],
+  "connections": {
+    "Format Error & Throttle": {
+      "main": [
+        [
+          {
+            "node": "Should Notify?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log Error to Airtable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should Notify?": {
+      "main": [
+        [
+          {
+            "node": "Slack Error Alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Email Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Format Error & Throttle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": []
+}

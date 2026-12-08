@@ -1,0 +1,245 @@
+{
+  "name": "5 -  Log AI Cost",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "workflow"
+            },
+            {
+              "name": "node"
+            },
+            {
+              "name": "model"
+            },
+            {
+              "name": "lead_id"
+            },
+            {
+              "name": "prompt_text"
+            },
+            {
+              "name": "output_text"
+            },
+            {
+              "name": "execution_id"
+            }
+          ]
+        }
+      },
+      "id": "2d0460c6-ee68-441d-bcf3-0af9549459f6",
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const j = $input.first().json;\n\n// USD per 1M tokens: [input, output].\n// ⚠️ راجع الأسعار من صفحة المزوّد للموديل اللي بتستخدمه فعلاً.\nconst PRICES = {\n  'gemini-flash': [0.75, 3.75],  // مثال: سعر تقديري لـ Gemini Flash، عدّله حسب موديلك\n  'groq-llama':   [0.05, 0.08],  // مثال: عدّله حسب موديل Groq اللي بتستخدمه\n  'default':      [0.75, 3.75]\n};\n\nconst model = j.model || 'unknown';\nconst [pin, pout] = PRICES[model] || PRICES['default'];\n\n// تقدير تقريبي: كل 4 حروف ≈ token\nconst inTok  = Math.ceil(String(j.prompt_text || '').length / 4);\nconst outTok = Math.ceil(String(j.output_text || '').length / 4);\nconst cost   = (inTok * pin + outTok * pout) / 1e6;\n\nreturn [{ json: {\n  Workflow: j.workflow || 'unknown',\n  Timestamp: new Date().toISOString(),\n  Node: j.node || 'unknown',\n  Model: model,\n  Lead_ID: j.lead_id || '',\n  Input_Tokens: inTok,\n  Output_Tokens: outTok,\n  Est_Cost_USD: Number(cost.toPrecision(6)),  // بيحافظ على الأرقام الصغيرة جداً بدل ما يقرّبها لصفر\n  Execution_ID: String(j.execution_id || '')\n}}];"
+      },
+      "id": "b40f3e71-4939-41f2-bfde-2edf6aaf132f",
+      "name": "Estimate Cost",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        256,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "B2B_Outreach_CRM_DEV "
+        },
+        "table": {
+          "__rl": true,
+          "value": "YOUR_ID",
+          "mode": "list",
+          "cachedResultName": "AI_Cost_Log"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Workflow": "={{ $json.Workflow }}",
+            "﻿Timestamp": "={{ $json.Timestamp }}",
+            "Node": "={{ $json.Node }}",
+            "Model": "={{ $json.Model }}",
+            "Lead_ID": "={{ $json.Lead_ID }}",
+            "Input_Tokens": "={{ $json.Input_Tokens }}",
+            "Output_Tokens": "={{ $json.Output_Tokens }}",
+            "Total_Tokens": "={{ $json.Input_Tokens + $json.Output_Tokens }}",
+            "Est_Cost_USD": "={{ $json.Est_Cost_USD }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "﻿Timestamp",
+              "displayName": "﻿Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Workflow",
+              "displayName": "Workflow",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Node",
+              "displayName": "Node",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Provider",
+              "displayName": "Provider",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Model",
+              "displayName": "Model",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Lead_ID",
+              "displayName": "Lead_ID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Input_Tokens",
+              "displayName": "Input_Tokens",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Output_Tokens",
+              "displayName": "Output_Tokens",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Total_Tokens",
+              "displayName": "Total_Tokens",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Est_Cost_USD",
+              "displayName": "Est_Cost_USD",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "f6f4211f-b5aa-40ae-9bbf-d3e16e50354e",
+      "name": "Log to AI_Cost_Log",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        528,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Estimate Cost",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Estimate Cost": {
+      "main": [
+        [
+          {
+            "node": "Log to AI_Cost_Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "TwqN1dPa7V1m1sxs",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "nodeGroups": []
+}
